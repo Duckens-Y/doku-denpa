@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="黑底紅字整齊排列，緩緩向下移動。">
+  <title>死</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      background: #000;
+      font-family: "PingFang TC", "Hiragino Sans", "Microsoft JhengHei", sans-serif;
+    }
+
+    body { margin: 0; }
+    main { position: relative; }
+
+    .field {
+      position: relative;
+      display: block;
+      overflow: hidden;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      padding: 0;
+      border: 0;
+      background: #000;
+      color: #f00000;
+      font: inherit;
+    }
+
+    .field:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
+
+    .grid {
+      --pitch: clamp(27px, 3vw, 44px);
+      position: absolute;
+      inset: 0 0 auto;
+      display: grid;
+      grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+      grid-auto-rows: var(--pitch);
+      place-items: center;
+      font-size: clamp(16px, 1.8vw, 26px);
+      font-weight: 700;
+      line-height: 1;
+      user-select: none;
+      pointer-events: none;
+      animation: descend calc(14s / 3) linear infinite;
+    }
+
+    .field[data-paused="true"] .grid { animation-play-state: paused; }
+
+    .entry {
+      position: absolute;
+      z-index: 1;
+      inset-inline: 0;
+      bottom: max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem));
+      width: min(28rem, calc(100% - 2rem));
+      margin-inline: auto;
+      color: #fff5f5;
+    }
+
+    .messages {
+      max-height: min(22dvh, 9rem);
+      overflow: auto;
+      margin-bottom: .5rem;
+      border: 1px solid #b75e68;
+      background: #190c15ed;
+    }
+
+    .messages:empty { display: none; }
+
+    .message {
+      margin: 0;
+      padding: .55rem .75rem;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .message + .message { border-top: 1px solid #834951; }
+
+    .entry-form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      border: 1px solid #b75e68;
+      background: #190c15f5;
+      box-shadow: 0 2px 14px #190c1566;
+    }
+
+    .entry-form input,
+    .entry-form button {
+      min-height: 2.75rem;
+      padding: .5rem .75rem;
+      border: 0;
+      border-radius: 0;
+      color: inherit;
+      font: inherit;
+    }
+
+    .entry-form input { min-width: 0; background: transparent; }
+    .entry-form input::placeholder { color: #e1bfc7; }
+    .entry-form button { background: #751c2a; cursor: pointer; }
+    .entry-form button:hover { background: #96283a; }
+    .entry-form :focus-visible { outline: 2px solid #ffa5ae; outline-offset: -2px; }
+
+    @media (max-width: 600px), (pointer: coarse) and (max-width: 900px) {
+      .entry {
+        bottom: max(14dvh, calc(var(--keyboard-inset, 0px) + .75rem),
+          calc(env(safe-area-inset-bottom) + .75rem));
+      }
+    }
+
+    @keyframes descend {
+      from { transform: translateY(calc(-1 * var(--pitch))); }
+      to { transform: translateY(0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .field:not([data-paused="false"]) .grid { animation-play-state: paused; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <button class="field" type="button" aria-label="暫停文字移動" aria-pressed="false">
+      <span class="grid" aria-hidden="true"></span>
+    </button>
+    <div class="entry">
+      <div class="messages" id="messages" role="log" aria-label="已輸入的文字"></div>
+      <form class="entry-form">
+        <input id="entry-text" type="text" aria-label="輸入文字" placeholder="輸入文字"
+          enterkeyhint="done" autocomplete="off" required>
+        <button type="submit">確認</button>
+      </form>
+    </div>
+  </main>
+  <script>
+    const field = document.querySelector(".field");
+    const grid = document.querySelector(".grid");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const entry = document.querySelector(".entry");
+    const form = document.querySelector(".entry-form");
+    const input = document.querySelector("#entry-text");
+    const messages = document.querySelector("#messages");
+    const viewport = window.visualViewport;
+
+    function fillGrid() {
+      const pitch = parseFloat(getComputedStyle(grid).gridAutoRows);
+      const columns = Math.max(1, Math.round(field.clientWidth / pitch));
+      const rows = Math.ceil(field.clientHeight / pitch) + 1;
+
+      grid.style.setProperty("--columns", columns);
+      const count = rows * columns;
+      if (grid.childElementCount === count) return;
+
+      const glyphs = document.createDocumentFragment();
+      for (let index = 0; index < count; index++) {
+        const glyph = document.createElement("span");
+        glyph.textContent = "死";
+        glyphs.append(glyph);
+      }
+      grid.replaceChildren(glyphs);
+    }
+
+    function setPaused(paused) {
+      field.dataset.paused = String(paused);
+      field.setAttribute("aria-pressed", String(paused));
+    }
+
+    function fitAboveKeyboard() {
+      const inset = Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+      entry.style.setProperty("--keyboard-inset", `${inset}px`);
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+
+      const message = document.createElement("p");
+      message.className = "message";
+      message.textContent = text;
+      messages.append(message);
+      messages.scrollTop = messages.scrollHeight;
+      form.reset();
+    });
+
+    if (viewport) {
+      viewport.addEventListener("resize", fitAboveKeyboard);
+      viewport.addEventListener("scroll", fitAboveKeyboard);
+    }
+
+    fillGrid();
+    new ResizeObserver(fillGrid).observe(field);
+    setPaused(reducedMotion.matches);
+    reducedMotion.addEventListener("change", event => setPaused(event.matches));
+    field.addEventListener("click", () => setPaused(field.dataset.paused !== "true"));
+  </script>
+</body>
+</html>
