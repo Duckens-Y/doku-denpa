@@ -97,25 +97,13 @@
       cursor: pointer;
     }
 
-    .manage-link {
-      display: table;
-      margin-inline: auto;
-      padding: .65rem .9rem;
-      background: #190c15f5;
-      border: 1px solid #b75e68;
-      color: inherit;
-      text-decoration: none;
-    }
-
     .entry-status {
       margin: .5rem 0 0;
       background: #000;
       text-align: center;
     }
 
-    .entry-status:empty,
-    .manage-link[hidden],
-    .entry-form[hidden] { display: none; }
+    .entry-status:empty { display: none; }
 
     .entry-form {
       display: grid;
@@ -165,8 +153,7 @@
     </button>
     <div class="messages" id="messages" role="log" aria-label="牆上的文字"></div>
     <div class="entry">
-      <a class="manage-link" href="https://doku-denpa-wall.dappledbeak6.chatgpt.site/manage">發表文字</a>
-      <form class="entry-form" hidden>
+      <form class="entry-form">
         <input id="entry-text" type="text" aria-label="輸入文字" placeholder="輸入文字"
           enterkeyhint="done" autocomplete="off" maxlength="280" required>
         <button type="submit">確認</button>
@@ -184,12 +171,8 @@
     const messages = document.querySelector("#messages");
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
-    const ownerPage = location.origin === "https://doku-denpa-wall.dappledbeak6.chatgpt.site";
     const endpoint = "https://doku-denpa-wall.dappledbeak6.chatgpt.site/api/messages";
     let refreshNumber = 0;
-
-    form.hidden = !ownerPage;
-    document.querySelector(".manage-link").hidden = ownerPage;
 
     function fillGrid() {
       const pitch = parseFloat(getComputedStyle(grid).gridAutoRows);
@@ -225,14 +208,12 @@
         const message = document.createElement("p");
         message.className = "message";
         message.textContent = row.body;
-        if (ownerPage) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "delete-message";
-          button.dataset.messageId = row.id;
-          button.textContent = "刪除";
-          message.append(button);
-        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "delete-message";
+        button.dataset.messageId = row.id;
+        button.textContent = "刪除";
+        message.append(button);
         fragment.append(message);
       }
       messages.replaceChildren(fragment);
