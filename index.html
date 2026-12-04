@@ -74,7 +74,6 @@
     }
 
     .messages:not(:empty) { pointer-events: auto; }
-    .wall-filled .grid { opacity: .4; }
 
     .message {
       margin: 0;
@@ -217,7 +216,6 @@
         fragment.append(message);
       }
       messages.replaceChildren(fragment);
-      document.querySelector("main").classList.toggle("wall-filled", rows.length > 0);
     }
 
     async function refreshMessages() {
