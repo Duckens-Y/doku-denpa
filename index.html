@@ -123,12 +123,42 @@
 
     .entry-status:empty { display: none; }
 
+    .composer {
+      --trigger-width: 4.5rem;
+      position: relative;
+      pointer-events: none;
+    }
+
+    .judge-trigger {
+      position: absolute;
+      inset: 0;
+      width: var(--trigger-width);
+      margin-inline: auto;
+      border: 1px solid #b75e68;
+      color: inherit;
+      background: #751c2a;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
     .entry-form {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto auto;
       border: 1px solid #b75e68;
       background: #190c15f5;
       box-shadow: 0 2px 14px #190c1566;
+      clip-path: inset(0 calc((100% - var(--trigger-width)) / 2));
+      opacity: 0;
+      transition: clip-path 650ms cubic-bezier(.22, .61, .36, 1), opacity 180ms ease;
+    }
+
+    .composer[data-expanded="true"] .judge-trigger { visibility: hidden; }
+    .composer[data-expanded="true"] .entry-form {
+      clip-path: inset(0);
+      opacity: 1;
+      pointer-events: auto;
     }
 
     .entry-form input,
@@ -144,8 +174,9 @@
     .entry-form input { min-width: 0; background: transparent; }
     .entry-form input::placeholder { color: #e1bfc7; }
     .entry-form button { background: #751c2a; cursor: pointer; }
-    .entry-form button:hover { background: #96283a; }
-    .entry-form :focus-visible { outline: 2px solid #ffa5ae; outline-offset: -2px; }
+    .entry-form .entry-close { background: transparent; }
+    .entry-form button:hover, .judge-trigger:hover { background: #96283a; }
+    .composer :focus-visible { outline: 2px solid #ffa5ae; outline-offset: -2px; }
 
     @media (max-width: 600px), (pointer: coarse) and (max-width: 900px) {
       .entry {
@@ -161,6 +192,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .field:not([data-paused="false"]) .grid { animation-play-state: paused; }
+      .entry-form { transition: none; }
     }
   </style>
 </head>
@@ -174,11 +206,16 @@
         <summary>管理文字</summary>
         <div class="messages" id="messages" aria-label="牆上的文字"></div>
       </details>
-      <form class="entry-form">
-        <input id="entry-text" type="text" aria-label="輸入文字" placeholder="輸入文字"
-          enterkeyhint="done" autocomplete="off" maxlength="280" required>
-        <button type="submit">確認</button>
-      </form>
+      <div class="composer">
+        <form class="entry-form" id="entry-form" inert>
+          <input id="entry-text" type="text" aria-label="輸入文字" placeholder="輸入文字"
+            enterkeyhint="done" autocomplete="off" maxlength="280" required>
+          <button type="submit">確認</button>
+          <button class="entry-close" type="button" aria-label="收起輸入框">×</button>
+        </form>
+        <button class="judge-trigger" type="button" aria-controls="entry-form"
+          aria-expanded="false">审判</button>
+      </div>
       <p class="entry-status" role="status"></p>
     </div>
   </main>
@@ -187,6 +224,8 @@
     const grid = document.querySelector(".grid");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const entry = document.querySelector(".entry");
+    const composer = document.querySelector(".composer");
+    const judge = document.querySelector(".judge-trigger");
     const form = document.querySelector(".entry-form");
     const input = document.querySelector("#entry-text");
     const messages = document.querySelector("#messages");
@@ -287,11 +326,29 @@
       }
     }
 
+    function setComposerExpanded(expanded) {
+      composer.dataset.expanded = String(expanded);
+      judge.setAttribute("aria-expanded", String(expanded));
+      form.inert = !expanded;
+      if (!expanded) judge.focus({preventScroll: true});
+    }
+
+    judge.addEventListener("click", event => {
+      setComposerExpanded(true);
+      if (event.detail === 0 || matchMedia("(pointer: fine)").matches) {
+        input.focus({preventScroll: true});
+      }
+    });
+    form.querySelector(".entry-close").addEventListener("click", () => setComposerExpanded(false));
+    form.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !event.isComposing) setComposerExpanded(false);
+    });
+
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const body = input.value.trim();
       if (!body) return;
-      const button = form.querySelector("button");
+      const button = form.querySelector('button[type="submit"]');
       button.disabled = true;
       try {
         const response = await fetch(endpoint, {
@@ -300,7 +357,10 @@
           body: JSON.stringify({body}),
         });
         if (!response.ok) throw new Error();
-        if (input.value.trim() === body) form.reset();
+        if (input.value.trim() === body) {
+          form.reset();
+          if (composer.dataset.expanded === "true") setComposerExpanded(false);
+        }
         await refreshMessages();
       } catch {
         status.textContent = "未能發表文字，請重試。";
