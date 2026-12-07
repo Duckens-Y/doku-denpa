@@ -33,20 +33,35 @@
     .field:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
 
     .grid {
-      --pitch: clamp(27px, 3vw, 44px);
       position: absolute;
       z-index: 1;
       inset: 0 0 auto;
-      display: grid;
-      grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
-      grid-auto-rows: var(--pitch);
-      place-items: center;
       font-size: clamp(16px, 1.8vw, 26px);
       font-weight: 700;
       line-height: 1;
       user-select: none;
       pointer-events: none;
-      animation: descend calc(14s / 3) linear infinite;
+      animation: descend var(--duration, calc(14s / 3)) linear infinite;
+    }
+
+    .tile {
+      display: grid;
+      grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+      grid-auto-rows: minmax(var(--pitch, 27px), auto);
+      place-items: center;
+    }
+
+    .flow-name {
+      grid-column: span var(--name-columns);
+      max-width: 100%;
+      padding: .1em .2em;
+      color: #b51420;
+      font-size: 1.12em;
+      font-weight: 900;
+      line-height: 1.2;
+      text-align: center;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
 
     .field[data-paused="true"] .grid { animation-play-state: paused; }
@@ -61,41 +76,42 @@
       color: #fff5f5;
     }
 
-    .messages {
-      position: absolute;
-      inset: 12% 1rem 28%;
-      width: min(42rem, calc(100% - 2rem));
-      margin-inline: auto;
-      overflow: auto;
-      align-content: safe center;
-      color: #fff3f3;
-      text-align: center;
-      text-shadow: 0 1px 4px #000, 0 0 9px #000;
-      pointer-events: none;
+    .manage {
+      margin: 0 0 .5rem auto;
+      width: fit-content;
+      max-width: 100%;
+      background: #190c15f5;
+      border: 1px solid #b75e68;
     }
 
-    .messages:not(:empty) { pointer-events: auto; }
+    .manage[open] { width: 100%; }
+    .manage summary { padding: .35rem .6rem; cursor: pointer; }
+
+    .messages {
+      max-height: min(18dvh, 8rem);
+      overflow: auto;
+    }
 
     .message {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .6rem;
       margin: 0;
-      padding: .3rem .5rem;
-      font-size: clamp(1.2rem, 3vw, 2rem);
-      line-height: 1.55;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
+      padding: .35rem .6rem;
+      border-top: 1px solid #834951;
     }
 
+    .message span { white-space: pre-wrap; overflow-wrap: anywhere; }
+
     .delete-message {
-      position: relative;
-      z-index: 2;
-      margin-inline-start: .6rem;
+      flex: none;
       border: 1px solid #b75e68;
       padding: .2rem .4rem;
       background: #18090e;
       color: #ffd0d5;
       font: inherit;
       font-size: .875rem;
-      vertical-align: middle;
       cursor: pointer;
     }
 
@@ -139,7 +155,7 @@
     }
 
     @keyframes descend {
-      from { transform: translateY(calc(-1 * var(--pitch))); }
+      from { transform: translateY(calc(-1 * var(--distance, 27px))); }
       to { transform: translateY(0); }
     }
 
@@ -153,8 +169,11 @@
     <button class="field" type="button" aria-label="暫停文字移動" aria-pressed="false">
       <span class="grid" aria-hidden="true"></span>
     </button>
-    <div class="messages" id="messages" role="log" aria-label="牆上的文字"></div>
     <div class="entry">
+      <details class="manage" hidden>
+        <summary>管理文字</summary>
+        <div class="messages" id="messages" aria-label="牆上的文字"></div>
+      </details>
       <form class="entry-form">
         <input id="entry-text" type="text" aria-label="輸入文字" placeholder="輸入文字"
           enterkeyhint="done" autocomplete="off" maxlength="280" required>
@@ -171,27 +190,55 @@
     const form = document.querySelector(".entry-form");
     const input = document.querySelector("#entry-text");
     const messages = document.querySelector("#messages");
+    const manage = document.querySelector(".manage");
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
     const endpoint = "https://doku-denpa-wall.dappledbeak6.chatgpt.site/api/messages";
+    const secondsPerRow = 14 / 3;
+    const glyph = document.createElement("span");
+    glyph.textContent = "死";
     let refreshNumber = 0;
+    let savedRows = [];
 
     function fillGrid() {
-      const pitch = parseFloat(getComputedStyle(grid).gridAutoRows);
+      const pitch = Math.min(44, Math.max(27, field.clientWidth * .03));
       const columns = Math.max(1, Math.round(field.clientWidth / pitch));
-      const rows = Math.ceil(field.clientHeight / pitch) + 1;
-
+      const rows = Math.max(Math.ceil(field.clientHeight / pitch) + 1, savedRows.length * 3 + 1);
+      grid.style.setProperty("--pitch", pitch + "px");
       grid.style.setProperty("--columns", columns);
-      const count = rows * columns;
-      if (grid.childElementCount === count) return;
 
-      const glyphs = document.createDocumentFragment();
-      for (let index = 0; index < count; index++) {
-        const glyph = document.createElement("span");
-        glyph.textContent = "死";
-        glyphs.append(glyph);
+      const tile = document.createElement("span");
+      tile.className = "tile";
+      function addGlyphs(count) {
+        for (let index = 0; index < count; index++) {
+          tile.append(glyph.cloneNode(true));
+        }
       }
-      grid.replaceChildren(glyphs);
+
+      for (let index = 0; index < rows; index++) {
+        const row = index % 3 === 2 ? savedRows[(index - 2) / 3] : undefined;
+        if (!row) {
+          addGlyphs(columns);
+          continue;
+        }
+        const span = Math.min(columns, Math.ceil(Array.from(row.body).length * .72) + 1);
+        const left = Math.floor((columns - span) / 2);
+        const name = document.createElement("span");
+        name.className = "flow-name";
+        name.style.setProperty("--name-columns", span);
+        name.textContent = row.body;
+        addGlyphs(left);
+        tile.append(name);
+        addGlyphs(columns - span - left);
+      }
+
+      grid.replaceChildren(tile);
+      const distance = savedRows.length ? tile.getBoundingClientRect().height : pitch;
+      if (savedRows.length) grid.append(tile.cloneNode(true));
+      grid.style.setProperty("--distance", distance + "px");
+      grid.style.setProperty("--duration", (secondsPerRow * distance / pitch) + "s");
+      const animation = grid.getAnimations()[0];
+      if (animation) animation.currentTime = 0;
     }
 
     function setPaused(paused) {
@@ -206,19 +253,23 @@
 
     function renderMessages(rows) {
       const fragment = document.createDocumentFragment();
-      for (const row of rows) {
+      savedRows = [...rows].reverse();
+      fillGrid();
+      for (const row of savedRows) {
         const message = document.createElement("p");
         message.className = "message";
-        message.textContent = row.body;
+        const label = document.createElement("span");
+        label.textContent = row.body;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "delete-message";
         button.dataset.messageId = row.id;
         button.textContent = "刪除";
-        message.append(button);
+        message.append(label, button);
         fragment.append(message);
       }
       messages.replaceChildren(fragment);
+      manage.hidden = rows.length === 0;
     }
 
     async function refreshMessages() {
@@ -251,7 +302,6 @@
         if (!response.ok) throw new Error();
         if (input.value.trim() === body) form.reset();
         await refreshMessages();
-        messages.scrollTop = messages.scrollHeight;
       } catch {
         status.textContent = "未能發表文字，請重試。";
       } finally {
