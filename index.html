@@ -232,7 +232,7 @@
     const manage = document.querySelector(".manage");
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
-    const endpoint = "https://doku-denpa-wall.dappledbeak6.chatgpt.site/api/messages";
+    const endpoint = "https://doku-denpa-wall.duckens-y.workers.dev/api/messages";
     const secondsPerRow = 14 / 3;
     const glyph = document.createElement("span");
     glyph.textContent = "死";
@@ -311,18 +311,30 @@
       manage.hidden = rows.length === 0;
     }
 
+    let refreshTimer;
+    const loadError = "暫時無法載入牆上的文字。";
+
     async function refreshMessages() {
+      clearTimeout(refreshTimer);
       const requestNumber = ++refreshNumber;
       try {
-        const response = await fetch(endpoint, {cache: "no-store"});
+        const response = await fetch(endpoint, {cache: "no-store", signal: AbortSignal.timeout(15000)});
         if (!response.ok) throw new Error();
         const rows = await response.json();
         if (requestNumber === refreshNumber) {
-          renderMessages(rows);
-          status.textContent = "";
+          // Keep the animation and focused controls intact between changes.
+          if (rows.length !== savedRows.length || rows.some((row, index) => {
+            const previous = savedRows[rows.length - 1 - index];
+            return row.id !== previous.id || row.body !== previous.body;
+          })) renderMessages(rows);
+          if (status.textContent === loadError) status.textContent = "";
         }
       } catch {
-        if (requestNumber === refreshNumber) status.textContent = "暫時無法載入牆上的文字。";
+        if (requestNumber === refreshNumber && !status.textContent) status.textContent = loadError;
+      } finally {
+        if (requestNumber === refreshNumber && !document.hidden) {
+          refreshTimer = setTimeout(refreshMessages, 5000);
+        }
       }
     }
 
@@ -357,6 +369,7 @@
           body: JSON.stringify({body}),
         });
         if (!response.ok) throw new Error();
+        status.textContent = "";
         if (input.value.trim() === body) {
           form.reset();
           if (composer.dataset.expanded === "true") setComposerExpanded(false);
@@ -376,6 +389,7 @@
       try {
         const response = await fetch(endpoint + "/" + button.dataset.messageId, {method: "DELETE"});
         if (!response.ok) throw new Error();
+        status.textContent = "";
         await refreshMessages();
       } catch {
         status.textContent = "未能刪除文字，請重試。";
@@ -384,8 +398,9 @@
     });
 
     refreshMessages();
-    window.addEventListener("pageshow", event => {
-      if (event.persisted) refreshMessages();
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearTimeout(refreshTimer);
+      else refreshMessages();
     });
 
     if (viewport) {

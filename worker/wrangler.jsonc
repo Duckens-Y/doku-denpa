@@ -1,0 +1,12 @@
+{
+  "name": "doku-denpa-wall",
+  "main": "index.mjs",
+  "compatibility_date": "2025-09-01",
+  "workers_dev": true,
+  "d1_databases": [
+    { "binding": "DB", "database_name": "doku-denpa-wall", "database_id": "46c797e5-e12a-4fe6-988b-9bd0f17d92a1" }
+  ],
+  "ratelimits": [
+    { "name": "WRITES", "namespace_id": "16273", "simple": { "limit": 10, "period": 60 } }
+  ]
+}
