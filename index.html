@@ -134,7 +134,7 @@
       width: var(--trigger-width);
       margin-inline: auto;
       border: 1px solid #b75e68;
-      color: inherit;
+      color: #fff5f5;
       background: #751c2a;
       font: inherit;
       font-weight: 700;
@@ -146,7 +146,6 @@
       z-index: 2;
       inset-block: var(--edge) auto;
       height: var(--trigger-height, 3.875rem);
-      color: #fff5f5;
     }
 
     .entry-form {
@@ -197,7 +196,7 @@
     .life .field { background: #fff9eb; color: #edb900; }
     .life .flow-name { color: #814414; text-shadow: 0 0 .28em #e9a62442; }
     .life .entry, .life .entry-form input { color: #593504; }
-    .life :is(.manage, .message, .entry-form, .delete-message, .judge-trigger, .switch-wall) {
+    .life :is(.manage, .message, .entry-form, .delete-message) {
       border-color: #ba860d;
     }
     .life :is(.manage, .entry-form, .entry-status, .delete-message) {
@@ -206,11 +205,12 @@
     }
     .life .entry-form { box-shadow: 0 2px 14px #936b1526; }
     .life .entry-form input::placeholder { color: #856b42; }
-    .life :is(.switch-wall, .judge-trigger, button[type="submit"]) {
+    :root:not(.life) .switch-wall, .life .judge-trigger, .life button[type="submit"] {
+      border-color: #ba860d;
       background: #ffda60;
       color: #482a03;
     }
-    .life :is(.switch-wall, .judge-trigger, .entry-form button, .delete-message):hover {
+    :root:not(.life) .switch-wall:hover, .life :is(.judge-trigger, .entry-form button, .delete-message):hover {
       background: #ffcb32;
     }
     .life :focus-visible { outline-color: #673f06; }
