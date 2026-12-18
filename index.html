@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="黑底紅字整齊排列，緩緩向下移動。">
+  <meta name="description" content="黑底紅字與米白底黃字，緩緩向下移動。">
   <title>死</title>
   <style>
     :root {
@@ -61,11 +61,16 @@
 
     .field[data-paused="true"] .grid { animation-play-state: paused; }
 
+    main {
+      --trigger-width: 4.5rem;
+      --edge: max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem), calc(env(safe-area-inset-top) + 1rem));
+    }
+
     .entry {
       position: absolute;
       z-index: 2;
       inset-inline: 0;
-      bottom: max(1.75rem, calc(env(safe-area-inset-bottom) + 1rem));
+      bottom: var(--edge);
       width: min(28rem, calc(100% - 2rem));
       margin-inline: auto;
       color: #fff5f5;
@@ -119,12 +124,11 @@
     .entry-status:empty { display: none; }
 
     .composer {
-      --trigger-width: 4.5rem;
       position: relative;
       pointer-events: none;
     }
 
-    .judge-trigger {
+    .switch-wall, .judge-trigger {
       position: absolute;
       inset: 0;
       width: var(--trigger-width);
@@ -136,6 +140,13 @@
       font-weight: 700;
       cursor: pointer;
       pointer-events: auto;
+    }
+
+    .switch-wall {
+      z-index: 2;
+      inset-block: var(--edge) auto;
+      height: var(--trigger-height, 3.875rem);
+      color: #fff5f5;
     }
 
     .entry-form {
@@ -170,15 +181,39 @@
     .entry-form input::placeholder { color: #e1bfc7; }
     .entry-form button { background: #751c2a; cursor: pointer; }
     .entry-form .entry-close { background: transparent; }
-    .entry-form button:hover, .judge-trigger:hover { background: #96283a; }
+    .entry-form button:hover, .judge-trigger:hover, .switch-wall:hover { background: #96283a; }
     .composer :focus-visible { outline: 2px solid #ffa5ae; outline-offset: -2px; }
 
     @media (max-width: 600px), (pointer: coarse) and (max-width: 900px) {
+      main {
+        --edge: max(14dvh, calc(env(safe-area-inset-top) + .75rem), calc(env(safe-area-inset-bottom) + .75rem));
+      }
       .entry {
-        bottom: max(14dvh, calc(var(--keyboard-inset, 0px) + .75rem),
-          calc(env(safe-area-inset-bottom) + .75rem));
+        bottom: max(var(--edge), calc(var(--keyboard-inset, 0px) + .75rem));
       }
     }
+
+    :root.life { color-scheme: light; background: #fff9eb; }
+    .life .field { background: #fff9eb; color: #edb900; }
+    .life .flow-name { color: #814414; text-shadow: 0 0 .28em #e9a62442; }
+    .life .entry, .life .entry-form input { color: #593504; }
+    .life :is(.manage, .message, .entry-form, .delete-message, .judge-trigger, .switch-wall) {
+      border-color: #ba860d;
+    }
+    .life :is(.manage, .entry-form, .entry-status, .delete-message) {
+      background: #fff9eb;
+      color: #593504;
+    }
+    .life .entry-form { box-shadow: 0 2px 14px #936b1526; }
+    .life .entry-form input::placeholder { color: #856b42; }
+    .life :is(.switch-wall, .judge-trigger, button[type="submit"]) {
+      background: #ffda60;
+      color: #482a03;
+    }
+    .life :is(.switch-wall, .judge-trigger, .entry-form button, .delete-message):hover {
+      background: #ffcb32;
+    }
+    .life :focus-visible { outline-color: #673f06; }
 
     @keyframes descend {
       from { transform: translateY(calc(-1 * var(--distance, 27px))); }
@@ -196,6 +231,7 @@
     <button class="field" type="button" aria-label="暫停文字移動" aria-pressed="false">
       <span class="grid" aria-hidden="true"></span>
     </button>
+    <button class="switch-wall" type="button">复活</button>
     <div class="entry">
       <details class="manage" hidden>
         <summary>管理文字</summary>
@@ -220,6 +256,7 @@
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const entry = document.querySelector(".entry");
     const composer = document.querySelector(".composer");
+    const switchWall = document.querySelector(".switch-wall");
     const judge = document.querySelector(".judge-trigger");
     const form = document.querySelector(".entry-form");
     const input = document.querySelector("#entry-text");
@@ -278,7 +315,7 @@
         if (previous) place(message, previous.column, previous.start);
       }
 
-      const controls = [judge, manage.querySelector("summary")].map(el => el.getBoundingClientRect());
+      const controls = [switchWall, judge, manage.querySelector("summary")].map(el => el.getBoundingClientRect());
       const cellWidth = field.clientWidth / columns;
       // Prefer open space around the entire message, including across the loop seam.
       function clearance(column, start, length) {
@@ -418,6 +455,25 @@
       form.inert = !expanded;
       if (!expanded) judge.focus({preventScroll: true});
     }
+
+    // Match the form's intrinsic height, including browser font scaling.
+    new ResizeObserver(() => {
+      entry.parentElement.style.setProperty("--trigger-height", composer.getBoundingClientRect().height + "px");
+    }).observe(composer);
+
+    switchWall.addEventListener("click", () => {
+      const life = document.documentElement.classList.toggle("life");
+      switchWall.textContent = life ? "返回" : "复活";
+      judge.textContent = life ? "救赎" : "审判";
+      document.title = glyph.textContent = life ? "活" : "死";
+      document.querySelector('meta[name="theme-color"]').content = life ? "#fff9eb" : "#000000";
+      manage.open = false;
+      if (composer.dataset.expanded === "true") {
+        setComposerExpanded(false);
+        switchWall.focus({preventScroll: true});
+      }
+      fillGrid();
+    });
 
     judge.addEventListener("click", event => {
       setComposerExpanded(true);
