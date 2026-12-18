@@ -41,7 +41,7 @@
       line-height: 1;
       user-select: none;
       pointer-events: none;
-      animation: descend var(--duration, 3.9s) linear infinite;
+      animation: descend var(--duration, 3.25s) linear infinite;
     }
 
     .tile {
@@ -228,7 +228,7 @@
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
     const endpoint = "https://doku-denpa-wall.duckens-y.workers.dev/api/messages";
-    const secondsPerRow = 3.9;
+    const secondsPerRow = 3.25;
     const positions = new Map();
     let layoutSize = "";
     const glyph = document.createElement("span");
@@ -262,13 +262,13 @@
 
       // Keep existing columns stable across polls. Reserve two red cells between runs.
       const runs = Array.from({length: columns}, () => []);
-      const starts = new Set();
+      const placed = [];
       const letters = new Map();
       let rows = Math.ceil(field.clientHeight / pitch) + 1;
       function place({id, characters}, column, start) {
         const end = start + characters.length;
         positions.set(id, {column, start});
-        starts.add(start);
+        placed.push({column, start, end});
         runs[column].push({start, end});
         rows = Math.max(rows, end + 2);
         characters.forEach((letter, i) => letters.set((start + i) * columns + column, letter));
@@ -278,7 +278,25 @@
         if (previous) place(message, previous.column, previous.start);
       }
 
-      const pick = list => list[Math.floor(Math.random() * list.length)];
+      const controls = [judge, manage.querySelector("summary")].map(el => el.getBoundingClientRect());
+      const cellWidth = field.clientWidth / columns;
+      // Prefer open space around the entire message, including across the loop seam.
+      function clearance(column, start, length) {
+        const end = start + length;
+        const period = Math.max(rows, end + 2);
+        const x = (column + .5) * cellWidth;
+        const obscured = controls.some(rect => x + cellWidth / 2 > rect.left &&
+          x - cellWidth / 2 < rect.right && start * pitch < rect.bottom && end * pitch > rect.top);
+        let nearest = 1;
+        for (const other of placed) {
+          const dx = Math.abs(column - other.column) / columns;
+          const gap = Math.max(0, start - other.end, other.start - end);
+          const wrap = period + Math.min(start, other.start) - Math.max(end, other.end);
+          const dy = Math.min(gap, wrap) / visible;
+          nearest = Math.min(nearest, dx * dx + dy * dy);
+        }
+        return nearest * (.7 + Math.random() * .3) * (obscured ? .1 : 1);
+      }
       for (const message of messages) {
         if (positions.has(message.id)) continue;
         const length = message.characters.length;
@@ -294,26 +312,24 @@
             addGap(run.start - 2);
             start = run.end + 2;
           }
-          addGap(Math.max(1, visible - Math.ceil(200 / pitch)));
+          addGap(visible - 1);
           tails.push({column, start});
         });
-        if (gaps.length) {
-          const spaced = gaps.filter(({column}) => !runs[column].length &&
-            !runs[column - 1]?.length && !runs[column + 1]?.length);
-          const gap = pick(spaced.length ? spaced : gaps);
-          const choices = [];
-          for (let row = gap.start; row <= gap.last; row++) {
-            if (!starts.has(row)) choices.push(row);
-          }
-          const start = choices.length ? pick(choices)
-            : gap.start + Math.floor(Math.random() * (gap.last - gap.start + 1));
-          place(message, gap.column, start);
-        } else {
+        if (!gaps.length) {
           const earliest = Math.min(...tails.map(tail => tail.start));
-          const tail = pick(tails.filter(tail => tail.start === earliest));
-          const jitter = Math.floor(Math.random() * Math.max(1, visible / 4));
-          place(message, tail.column, tail.start + jitter);
+          for (const {column, start} of tails) {
+            if (start === earliest) gaps.push({column, start, last: start + Math.floor(visible / 4)});
+          }
         }
+        // Sample several valid locations and choose the one furthest from its neighbours.
+        let best;
+        for (let i = 0; i < 48; i++) {
+          const gap = gaps[Math.floor(Math.random() * gaps.length)];
+          const start = gap.start + Math.floor(Math.random() * (gap.last - gap.start + 1));
+          const score = clearance(gap.column, start, length);
+          if (!best || score > best.score) best = {column: gap.column, start, score};
+        }
+        place(message, best.column, best.start);
       }
 
       const tile = document.createElement("span");
@@ -350,6 +366,7 @@
 
     function renderMessages(rows) {
       const fragment = document.createDocumentFragment();
+      manage.hidden = rows.length === 0;
       savedRows = [...rows].reverse();
       fillGrid();
       for (const row of savedRows) {
@@ -366,7 +383,6 @@
         fragment.append(message);
       }
       messages.replaceChildren(fragment);
-      manage.hidden = rows.length === 0;
     }
 
     let refreshTimer;
