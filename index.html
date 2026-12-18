@@ -47,21 +47,15 @@
     .tile {
       display: grid;
       grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
-      grid-auto-rows: minmax(var(--pitch, 27px), auto);
+      grid-auto-rows: var(--pitch, 27px);
       place-items: center;
     }
 
     .flow-name {
-      grid-column: span var(--name-columns);
-      max-width: 100%;
-      padding: .1em .2em;
       color: #b51420;
       font-size: 1.12em;
       font-weight: 900;
-      line-height: 1.2;
-      text-align: center;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
+      white-space: pre;
     }
 
     .field[data-paused="true"] .grid { animation-play-state: paused; }
@@ -239,36 +233,46 @@
     let refreshNumber = 0;
     let savedRows = [];
 
+    const segmenter = typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter("zh-Hant", {granularity: "grapheme"}) : null;
+
     function fillGrid() {
       const pitch = Math.min(44, Math.max(27, field.clientWidth * .03));
       const columns = Math.max(1, Math.round(field.clientWidth / pitch));
-      const rows = Math.max(Math.ceil(field.clientHeight / pitch) + 1, savedRows.length * 3 + 1);
       grid.style.setProperty("--pitch", pitch + "px");
       grid.style.setProperty("--columns", columns);
 
-      const tile = document.createElement("span");
-      tile.className = "tile";
-      function addGlyphs(count) {
-        for (let index = 0; index < count; index++) {
-          tile.append(glyph.cloneNode(true));
+      // Start near the centre and leave a column of 死 between messages.
+      const centre = Math.floor(columns / 2);
+      const lanes = [{column: centre, next: 2}];
+      for (let offset = 2; offset < columns; offset += 2) {
+        for (const column of [centre - offset, centre + offset]) {
+          if (column >= 0 && column < columns) lanes.push({column, next: 2});
         }
       }
 
-      for (let index = 0; index < rows; index++) {
-        const row = index % 3 === 2 ? savedRows[(index - 2) / 3] : undefined;
-        if (!row) {
-          addGlyphs(columns);
-          continue;
+      const letters = new Map();
+      for (const {body} of savedRows) {
+        const lane = lanes.reduce((a, b) => a.next <= b.next ? a : b);
+        const characters = segmenter
+          ? Array.from(segmenter.segment(body), part => part.segment) : Array.from(body);
+        for (const character of characters) {
+          letters.set(lane.next * columns + lane.column, character);
+          lane.next++;
         }
-        const span = Math.min(columns, Math.ceil(Array.from(row.body).length * .72) + 1);
-        const left = Math.floor((columns - span) / 2);
-        const name = document.createElement("span");
-        name.className = "flow-name";
-        name.style.setProperty("--name-columns", span);
-        name.textContent = row.body;
-        addGlyphs(left);
-        tile.append(name);
-        addGlyphs(columns - span - left);
+        lane.next += 2;
+      }
+
+      const rows = Math.max(Math.ceil(field.clientHeight / pitch) + 1, ...lanes.map(lane => lane.next));
+      const tile = document.createElement("span");
+      tile.className = "tile";
+      for (let index = 0; index < rows * columns; index++) {
+        const cell = glyph.cloneNode(true);
+        if (letters.has(index)) {
+          cell.className = "flow-name";
+          cell.textContent = letters.get(index);
+        }
+        tile.append(cell);
       }
 
       grid.replaceChildren(tile);
