@@ -231,10 +231,10 @@
     <button class="field" type="button" aria-label="暫停文字移動" aria-pressed="false">
       <span class="grid" aria-hidden="true"></span>
     </button>
-    <button class="switch-wall" type="button">复活</button>
+    <button class="switch-wall" type="button">救赎</button>
     <div class="entry">
       <details class="manage" hidden>
-        <summary>管理文字</summary>
+        <summary>清算名单</summary>
         <div class="messages" id="messages" aria-label="牆上的文字"></div>
       </details>
       <div class="composer">
@@ -463,7 +463,7 @@
 
     switchWall.addEventListener("click", () => {
       const life = document.documentElement.classList.toggle("life");
-      switchWall.textContent = life ? "返回" : "复活";
+      switchWall.textContent = life ? "审判" : "救赎";
       judge.textContent = life ? "救赎" : "审判";
       document.title = glyph.textContent = life ? "活" : "死";
       document.querySelector('meta[name="theme-color"]').content = life ? "#fff9eb" : "#000000";
