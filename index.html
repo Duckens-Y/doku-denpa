@@ -41,7 +41,7 @@
       line-height: 1;
       user-select: none;
       pointer-events: none;
-      animation: descend var(--duration, calc(14s / 3)) linear infinite;
+      animation: descend var(--duration, 3.9s) linear infinite;
     }
 
     .tile {
@@ -228,7 +228,9 @@
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
     const endpoint = "https://doku-denpa-wall.duckens-y.workers.dev/api/messages";
-    const secondsPerRow = 14 / 3;
+    const secondsPerRow = 3.9;
+    const positions = new Map();
+    let layoutSize = "";
     const glyph = document.createElement("span");
     glyph.textContent = "死";
     let refreshNumber = 0;
@@ -243,28 +245,77 @@
       grid.style.setProperty("--pitch", pitch + "px");
       grid.style.setProperty("--columns", columns);
 
-      // Start near the centre and leave a column of 死 between messages.
-      const centre = Math.floor(columns / 2);
-      const lanes = [{column: centre, next: 2}];
-      for (let offset = 2; offset < columns; offset += 2) {
-        for (const column of [centre - offset, centre + offset]) {
-          if (column >= 0 && column < columns) lanes.push({column, next: 2});
-        }
+      const visible = Math.max(1, Math.floor(field.clientHeight / pitch));
+      const size = columns + "x" + visible;
+      if (layoutSize !== size) {
+        positions.clear();
+        layoutSize = size;
+      }
+      const messages = savedRows.map(({id, body}) => ({
+        id, characters: segmenter
+          ? Array.from(segmenter.segment(body), part => part.segment) : Array.from(body)
+      }));
+      const ids = new Set(messages.map(message => message.id));
+      for (const id of positions.keys()) {
+        if (!ids.has(id)) positions.delete(id);
       }
 
+      // Keep existing columns stable across polls. Reserve two red cells between runs.
+      const runs = Array.from({length: columns}, () => []);
+      const starts = new Set();
       const letters = new Map();
-      for (const {body} of savedRows) {
-        const lane = lanes.reduce((a, b) => a.next <= b.next ? a : b);
-        const characters = segmenter
-          ? Array.from(segmenter.segment(body), part => part.segment) : Array.from(body);
-        for (const character of characters) {
-          letters.set(lane.next * columns + lane.column, character);
-          lane.next++;
-        }
-        lane.next += 2;
+      let rows = Math.ceil(field.clientHeight / pitch) + 1;
+      function place({id, characters}, column, start) {
+        const end = start + characters.length;
+        positions.set(id, {column, start});
+        starts.add(start);
+        runs[column].push({start, end});
+        rows = Math.max(rows, end + 2);
+        characters.forEach((letter, i) => letters.set((start + i) * columns + column, letter));
+      }
+      for (const message of messages) {
+        const previous = positions.get(message.id);
+        if (previous) place(message, previous.column, previous.start);
       }
 
-      const rows = Math.max(Math.ceil(field.clientHeight / pitch) + 1, ...lanes.map(lane => lane.next));
+      const pick = list => list[Math.floor(Math.random() * list.length)];
+      for (const message of messages) {
+        if (positions.has(message.id)) continue;
+        const length = message.characters.length;
+        const gaps = [];
+        const tails = [];
+        runs.forEach((columnRuns, column) => {
+          let start = 1;
+          function addGap(limit) {
+            const last = limit - length;
+            if (last >= start) gaps.push({column, start, last});
+          }
+          for (const run of columnRuns.sort((a, b) => a.start - b.start)) {
+            addGap(run.start - 2);
+            start = run.end + 2;
+          }
+          addGap(Math.max(1, visible - Math.ceil(200 / pitch)));
+          tails.push({column, start});
+        });
+        if (gaps.length) {
+          const spaced = gaps.filter(({column}) => !runs[column].length &&
+            !runs[column - 1]?.length && !runs[column + 1]?.length);
+          const gap = pick(spaced.length ? spaced : gaps);
+          const choices = [];
+          for (let row = gap.start; row <= gap.last; row++) {
+            if (!starts.has(row)) choices.push(row);
+          }
+          const start = choices.length ? pick(choices)
+            : gap.start + Math.floor(Math.random() * (gap.last - gap.start + 1));
+          place(message, gap.column, start);
+        } else {
+          const earliest = Math.min(...tails.map(tail => tail.start));
+          const tail = pick(tails.filter(tail => tail.start === earliest));
+          const jitter = Math.floor(Math.random() * Math.max(1, visible / 4));
+          place(message, tail.column, tail.start + jitter);
+        }
+      }
+
       const tile = document.createElement("span");
       tile.className = "tile";
       for (let index = 0; index < rows * columns; index++) {
@@ -276,13 +327,15 @@
         tile.append(cell);
       }
 
+      const previous = grid.getAnimations()[0];
+      const elapsed = previous ? previous.currentTime % previous.effect.getTiming().duration : 0;
       grid.replaceChildren(tile);
       const distance = savedRows.length ? tile.getBoundingClientRect().height : pitch;
       if (savedRows.length) grid.append(tile.cloneNode(true));
       grid.style.setProperty("--distance", distance + "px");
       grid.style.setProperty("--duration", (secondsPerRow * distance / pitch) + "s");
       const animation = grid.getAnimations()[0];
-      if (animation) animation.currentTime = 0;
+      if (animation) animation.currentTime = elapsed;
     }
 
     function setPaused(paused) {
