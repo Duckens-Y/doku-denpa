@@ -264,7 +264,13 @@
     const manage = document.querySelector(".manage");
     const viewport = window.visualViewport;
     const status = document.querySelector(".entry-status");
-    const endpoint = "https://doku-denpa-wall.duckens-y.workers.dev/api/messages";
+    const api = "https://doku-denpa-wall.duckens-y.workers.dev/api";
+    const walls = {
+      death: {endpoint: api + "/messages", draft: "", sending: false},
+      life: {endpoint: api + "/life/messages", draft: "", sending: false}
+    };
+    let wall = walls.death;
+    const submit = form.querySelector('button[type="submit"]');
     const secondsPerRow = 3.25;
     const positions = new Map();
     let layoutSize = "";
@@ -403,7 +409,13 @@
 
     function renderMessages(rows) {
       const fragment = document.createDocumentFragment();
-      manage.hidden = rows.length === 0;
+      manage.hidden = false;
+      if (!rows.length) {
+        const empty = document.createElement("p");
+        empty.className = "message";
+        empty.textContent = "暂无留言";
+        fragment.append(empty);
+      }
       savedRows = [...rows].reverse();
       fillGrid();
       for (const row of savedRows) {
@@ -429,12 +441,12 @@
       clearTimeout(refreshTimer);
       const requestNumber = ++refreshNumber;
       try {
-        const response = await fetch(endpoint, {cache: "no-store", signal: AbortSignal.timeout(15000)});
+        const response = await fetch(wall.endpoint, {cache: "no-store", signal: AbortSignal.timeout(15000)});
         if (!response.ok) throw new Error();
         const rows = await response.json();
         if (requestNumber === refreshNumber) {
           // Keep the animation and focused controls intact between changes.
-          if (rows.length !== savedRows.length || rows.some((row, index) => {
+          if (manage.hidden || rows.length !== savedRows.length || rows.some((row, index) => {
             const previous = savedRows[rows.length - 1 - index];
             return row.id !== previous.id || row.body !== previous.body;
           })) renderMessages(rows);
@@ -467,12 +479,23 @@
       judge.textContent = life ? "救赎" : "审判";
       document.title = glyph.textContent = life ? "活" : "死";
       document.querySelector('meta[name="theme-color"]').content = life ? "#fff9eb" : "#000000";
+      wall.draft = input.value;
+      wall = life ? walls.life : walls.death;
+      input.value = wall.draft;
+      submit.disabled = wall.sending;
+      status.textContent = "";
+      manage.querySelector("summary").textContent = life ? "救赎名单" : "清算名单";
       manage.open = false;
       if (composer.dataset.expanded === "true") {
         setComposerExpanded(false);
         switchWall.focus({preventScroll: true});
       }
+      // Remove the old wall immediately, even if the new request fails.
+      savedRows = [];
+      messages.replaceChildren();
+      manage.hidden = true;
       fillGrid();
+      refreshMessages();
     });
 
     judge.addEventListener("click", event => {
@@ -489,16 +512,20 @@
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const body = input.value.trim();
-      if (!body) return;
-      const button = form.querySelector('button[type="submit"]');
-      button.disabled = true;
+      if (!body || wall.sending) return;
+      const target = wall;
+      target.sending = submit.disabled = true;
       try {
-        const response = await fetch(endpoint, {
+        const response = await fetch(target.endpoint, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
           body: JSON.stringify({body}),
         });
         if (!response.ok) throw new Error();
+        if (target !== wall) {
+          if (target.draft.trim() === body) target.draft = "";
+          return;
+        }
         status.textContent = "";
         if (input.value.trim() === body) {
           form.reset();
@@ -506,23 +533,26 @@
         }
         await refreshMessages();
       } catch {
-        status.textContent = "未能發表文字，請重試。";
+        if (target === wall) status.textContent = "未能發表文字，請重試。";
       } finally {
-        button.disabled = false;
+        target.sending = false;
+        if (target === wall) submit.disabled = false;
       }
     });
 
     messages.addEventListener("click", async event => {
       const button = event.target.closest("button[data-message-id]");
       if (!button) return;
+      const target = wall;
       button.disabled = true;
       try {
-        const response = await fetch(endpoint + "/" + button.dataset.messageId, {method: "DELETE"});
+        const response = await fetch(target.endpoint + "/" + button.dataset.messageId, {method: "DELETE"});
         if (!response.ok) throw new Error();
+        if (target !== wall) return;
         status.textContent = "";
         await refreshMessages();
       } catch {
-        status.textContent = "未能刪除文字，請重試。";
+        if (target === wall) status.textContent = "未能刪除文字，請重試。";
         button.disabled = false;
       }
     });

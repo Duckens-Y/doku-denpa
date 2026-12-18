@@ -12,14 +12,16 @@ export default {
     const { pathname } = new URL(request.url);
     const { method } = request;
     const empty = status => new Response(null, { status, headers });
-    const item = pathname.match(/^\/api\/messages\/([1-9]\d{0,14})$/);
-    if (!item && pathname !== "/api/messages") return empty(404);
+    const route = pathname.match(/^\/api\/(life\/)?messages(?:\/([1-9]\d{0,14}))?$/);
+    if (!route) return empty(404);
+    const wall = route[1] ? "life" : "death";
+    const item = route[2];
     if (method === "OPTIONS") return empty(204);
     if (!item && method === "HEAD") return empty(200);
     if (!item && method === "GET") {
       const { results } = await env.DB.prepare(
-        "SELECT id, body FROM messages WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 100"
-      ).all();
+        "SELECT id, body FROM messages WHERE wall = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 100"
+      ).bind(wall).all();
       return Response.json(results.reverse(), { headers });
     }
     if (method !== (item ? "DELETE" : "POST")) return empty(405);
@@ -30,8 +32,8 @@ export default {
     if (item) {
       // Preserve the existing shared moderation UI, with recoverable deletion.
       await env.DB.prepare(
-        "UPDATE messages SET deleted_at = unixepoch() WHERE id = ? AND deleted_at IS NULL"
-      ).bind(Number(item[1])).run();
+        "UPDATE messages SET deleted_at = unixepoch() WHERE wall = ? AND id = ? AND deleted_at IS NULL"
+      ).bind(wall, Number(item)).run();
       return empty(204);
     }
     if (request.headers.get("Content-Type")?.split(";")[0].trim() !== "application/json") return empty(415);
@@ -40,8 +42,8 @@ export default {
     const body = typeof data?.body === "string" ? data.body.trim() : "";
     if (!body || body.length > 280 || body.includes("\0")) return empty(400);
     const row = await env.DB.prepare(
-      "INSERT INTO messages (body) VALUES (?) RETURNING id, body"
-    ).bind(body).first();
+      "INSERT INTO messages (wall, body) VALUES (?, ?) RETURNING id, body"
+    ).bind(wall, body).first();
     return Response.json(row, { status: 201, headers });
   }
 };

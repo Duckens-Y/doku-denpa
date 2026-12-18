@@ -25,3 +25,18 @@ test("public message lifecycle", async () => {
   assert.equal((await fetch(url + "/" + row.id, { method: "DELETE", headers })).status, 204);
   assert.ok(!(await read()).some(item => item.id === row.id));
 });
+
+test("each wall only lists and deletes its own messages", async () => {
+  const life = url.replace("/api/", "/api/life/");
+  const read = async path => (await (await fetch(path)).json()).map(row => row.id);
+  for (const [path, other] of [[url, life], [life, url]]) {
+    const response = await fetch(path, { method: "POST", headers, body: JSON.stringify({body:"隔离测试"}) });
+    assert.equal(response.status, 201);
+    const {id} = await response.json();
+    assert.ok(!(await read(other)).includes(id));
+    await fetch(other + "/" + id, { method: "DELETE", headers });
+    assert.ok((await read(path)).includes(id));
+    await fetch(path + "/" + id, { method: "DELETE", headers });
+    assert.ok(!(await read(path)).includes(id));
+  }
+});
